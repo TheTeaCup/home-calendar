@@ -59,6 +59,7 @@
         <a href="#agenda">Agenda</a>
         <a href="#new">Add event</a>
         <a href="#feeds">My calendars</a>
+        <a href="#account">My account</a>
         <a href="#flights">Flyovers</a>
         {% if g.u.admin %}
           <a href="#display">Display</a>
@@ -296,7 +297,22 @@
               </form>
             </section>
           {% endif %}
-          <section>
+          <section id="account">
+            <h2>My account</h2>
+            <p>Your username is used for sign-in and shown beside your events.</p>
+            <form method="post" action="/username">
+              {{ fields() }}
+              <label>Username
+                <input name="name" value="{{ g.u.name }}" maxlength="24"
+                       autocomplete="username" required />
+              </label>
+              <label>Current password
+                <input type="password" name="password"
+                       autocomplete="current-password" required />
+              </label>
+              <button>Save username</button>
+            </form>
+            <hr />
             <details>
               <summary>Change my password</summary>
               <form method="post" action="/password">

@@ -520,6 +520,19 @@ def change(action):
             )
         elif action == "remove" and g.u["admin"]:
             q("delete from users where id=? and admin=0", (ident,))
+        elif action == "username":
+            if not check_password_hash(g.u["pw"], pw):
+                flash("Your current password was incorrect.")
+            elif not 1 <= len(name) <= 24 or not name.isprintable():
+                flash("Choose a username with 1 to 24 printable characters.")
+            else:
+                try:
+                    q("UPDATE users SET name=? WHERE id=?", (name, uid))
+                except sqlite3.IntegrityError:
+                    flash("That username is already taken.")
+                else:
+                    flash(f"Username saved. Sign in as {name} next time.", "saved")
+            return redirect("/")
         elif (
             action == "password"
             and len(pw) >= 12
