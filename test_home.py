@@ -42,9 +42,16 @@ class Home(unittest.TestCase):
             self.assertEqual(home.snapshot(c)[2]["tempf"], 45.9)
             c.execute("update weather set stamp=0")
             self.assertFalse(home.snapshot(c)[2])
+        self.assertIn(
+            b"Aircraft receiver",
+            post(a, "radar", ip="192.168.1.10", radius="5", ceiling="35000").data,
+        )
         post(a, "invite", name="B", password=pw)
         post(b, "login", name="B", password=pw)
         self.assertEqual(post(b, "gateway", ip="").status_code, 403)
+        self.assertEqual(
+            post(b, "radar", ip="", radius="5", ceiling="35000").status_code, 403
+        )
         post(b, "invite", name="C", password=pw)
         post(
             a,

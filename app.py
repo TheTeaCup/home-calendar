@@ -30,6 +30,7 @@ from icalendar import Calendar
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import ecowitt
+import flights
 from board import draw
 
 app = Flask(__name__)
@@ -56,6 +57,7 @@ def db():
 
 
 with closing(db()) as c:
+    c.executescript(flights.SCHEMA)
     c.executescript("""
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE COLLATE NOCASE,pw TEXT,admin INT);
     CREATE TABLE IF NOT EXISTS feeds(id INTEGER PRIMARY KEY AUTOINCREMENT,owner REFERENCES users ON DELETE CASCADE,label TEXT,url TEXT,mode TEXT,cache TEXT DEFAULT '[]',status TEXT DEFAULT 'Waiting');
@@ -254,6 +256,18 @@ def headers(r):
     return r
 
 
+def render_board(c):
+    t, events, w = snapshot(c)
+    recent = flights.history(c, t)
+    return draw(
+        t,
+        events,
+        w,
+        recent[0] if recent else None,
+        flights.status if flights.settings(c)[0] else "Tracking off",
+    )
+
+
 @app.get("/board.png")
 def png():
     if not g.u:
@@ -261,7 +275,7 @@ def png():
     import io
 
     out = io.BytesIO()
-    draw(*snapshot(g.c)).save(out, "PNG")
+    render_board(g.c).save(out, "PNG")
     return Response(out.getvalue(), mimetype="image/png")
 
 
@@ -279,6 +293,9 @@ def index():
         zone=str(tz),
         gateway_ip=gateway(g.c) if g.u["admin"] else "",
         has_weather=bool(w),
+        radar=flights.settings(g.c) if g.u["admin"] else None,
+        flight_log=flights.history(g.c, t),
+        flight_status=flights.status,
     )
 
 
@@ -301,7 +318,18 @@ def change(action):
     uid = g.u["id"]
     ident = f.get("id")
     try:
-        if action == "gateway":
+        if action == "radar":
+            if not g.u["admin"]:
+                abort(403)
+            try:
+                flights.configure(
+                    g.c, f["ip"].strip(), float(f["radius"]), int(f["ceiling"])
+                )
+            except ValueError:
+                flash("Use a private IPv4 address, 0.1–100 miles and 1,000–65,000 ft.")
+            else:
+                flash("Flight settings saved. Reload for new sightings.")
+        elif action == "gateway":
             if not g.u["admin"]:
                 abort(403)
             ip = f.get("ip", "").strip()
@@ -433,6 +461,7 @@ if __name__ == "__main__":
                 logging.exception("Sync interrupted")
             refresh.wait(900)
 
+    threading.Thread(target=flights.worker, args=(db,), daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=weather_worker, daemon=True).start()
     if os.getenv("STATION_KEY"):
@@ -447,10 +476,11 @@ if __name__ == "__main__":
 
         def paint():
             first_poll.wait(8)
+            flights.ready.wait(7)
             while True:
                 try:
                     with closing(db()) as c:
-                        display(draw(*snapshot(c)))
+                        display(render_board(c))
                 except Exception:
                     logging.exception("Panel refresh failed")
                 time.sleep(900)

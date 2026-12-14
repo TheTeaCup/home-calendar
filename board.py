@@ -11,12 +11,12 @@ def font(size, bold):
     name = (
         ("arialbd" if bold else "arial")
         if os.name == "nt"
-        else "DejaVuSans" + ("-Bold" if bold else "")
+        else "/usr/share/fonts/truetype/dejavu/DejaVuSans" + ("-Bold" if bold else "")
     )
     return ImageFont.truetype(name + ".ttf", size)
 
 
-def draw(t, events, w):
+def draw(t, events, w, flight=None, status="Tracking off"):
     im = Image.new("L", (800, 480), 255)
     d = ImageDraw.Draw(im)
 
@@ -62,16 +62,32 @@ def draw(t, events, w):
     )
     for i, (label, k, u) in enumerate(
         [
-            ("Feels like", "feelslike", "°F"),
             ("Humidity", "humidity", "%"),
             ("Wind", "windspeedmph", " mph " + direction),
-            ("Gusts", "windgustmph", " mph"),
             ("Rain today", "dailyrainin", " in"),
-            ("UV index", "uv", ""),
         ]
     ):
-        put(475, 135 + i * 29, label)
-        put(777, 135 + i * 29, val(k, u), 18, True, "rm")
+        put(475, 128 + i * 26, label)
+        put(777, 128 + i * 26, val(k, u), 18, True, "rm")
+    d.line((449, 200, 788, 200), 0, 2)
+    put(475, 220, "LAST FLYOVER", 16, True)
+    if flight:
+        put(777, 220, flight["when"], 14, False, "rm", 155)
+        put(475, 251, flight["flight"], 22, True, width=189)
+        put(777, 251, flight["model"], 17, True, "rm", 105)
+        speed = f"{flight['mph']} mph" if flight["mph"] is not None else "—"
+        put(475, 282, f"{flight['feet']:,} ft", 16)
+        put(633, 282, speed, 16, False, "mm")
+        put(777, 282, f"{flight['miles']:.1f} mi", 16, True, "rm")
+    else:
+        put(
+            475,
+            259,
+            status
+            if status in ("Tracking off", "Receiver offline", "Starting")
+            else "No flyovers in 24 hours",
+            17,
+        )
     put(21, 327, "UPCOMING EVENTS", 17, True)
     if not events:
         put(21, 377, "No upcoming events")

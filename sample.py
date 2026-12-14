@@ -25,4 +25,5 @@ draw(
         dailyrainin=0.12,
         uv=3,
     ),
+    dict(flight="EXM123", model="B738", when="2:28 PM", mph=321, feet=12450, miles=1.2),
 ).save("sample.png")

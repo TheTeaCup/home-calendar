@@ -59,3 +59,9 @@ For a compatible Ecowitt custom upload gateway, set STATION_KEY to the exact PAS
 From the activated Pi environment, test with `python ecowitt.py YOUR_GATEWAY_IP`. Start with `ECOWITT_IP=YOUR_GATEWAY_IP python app.py` in your usual panel environment. Alternatively, save a private IPv4 address under Ecowitt gateway in the admin dashboard. A saved value overrides the environment, including a blank value to disable polling. Leave STATION_KEY unset for polling alone.
 
 Polling uses the local HTTP endpoint /get_livedata_info every minute. The display refreshes every 15 minutes. Reload the dashboard to see the latest cached values. Failed polls preserve readings for up to 30 minutes from the last success. Missing fields show dashes. The piezo daily total comes from 0x10.
+
+## Local aircraft receiver
+
+Set ADSB_IP to the receiver's private IPv4 address before starting the app, or save it in the admin dashboard. Saved settings override the environment. The receiver must serve /data/receiver.json and /data/aircraft.json over HTTP on port 8507. Keep both Pi clocks synchronized. The receiver location is read at runtime. It is the distance reference, so it should be near your home.
+
+The worker checks every 10 seconds. Defaults are a 5-mile horizontal radius and a 35,000 ft reported altitude ceiling. Ground targets and stale positions are skipped. Observations of the same aircraft less than five minutes apart form a pass. The panel shows the closest sampled position of the most recently seen pass, including local time. Type and speed depend on the feed. The dashboard lists up to 100 passes in the last 24 hours. No external API key is needed. A blank saved IP turns polling off. Changing settings clears the local pass history.
