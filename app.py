@@ -220,12 +220,15 @@ def snapshot(c, include_past=False):
                 dict(start=a, finish=b, title=title, who=who, day=day, id=ident)
             )
 
-    for e in c.execute("select * from events"):
+    for e in c.execute(
+        "SELECT events.*, users.name AS creator FROM events "
+        "LEFT JOIN users ON users.id = events.owner"
+    ):
         add(
             e["start"],
             e["finish"],
             e["title"],
-            "Home",
+            e["creator"] or "Shared",
             day=bool(e["all_day"]),
             ident=e["id"],
         )
