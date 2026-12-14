@@ -39,8 +39,8 @@
         </form>
       {% endif %}
     </header>
-    {% for message in get_flashed_messages() %}
-      <p role="alert">{{ message }}</p>
+    {% for category,message in get_flashed_messages(with_categories=true) %}
+      <p role="{{ 'status' if category=='saved' else 'alert' }}">{{ message }}</p>
     {% endfor %}
     {% if not g.u %}
       <section class="login">
@@ -55,6 +55,7 @@
     {% else %}
       <nav>
         <a href="#overview">Overview</a>
+        <a href="#calendar">Calendar</a>
         <a href="#agenda">Agenda</a>
         <a href="#new">Add event</a>
         <a href="#feeds">My calendars</a>
@@ -70,6 +71,71 @@
           <div><small>{{ title }}</small><strong data-value="{{ key }}">{{ state[key] }}</strong></div>
         {% endfor %}
       </div>
+      <section id="calendar" class="planner">
+        <div>
+          <small>HOUSEHOLD CALENDAR</small>
+          <div class="month-bar">
+            <h2>{{ month.selected.strftime('%B %Y') }}</h2>
+            <a href="/?day={{ month.previous }}#calendar" aria-label="Previous month">‹</a>
+            <a href="/#calendar">Today</a>
+            <a href="/?day={{ month.following }}#calendar" aria-label="Next month">›</a>
+          </div>
+          <div class="dates">
+            {% for label in ['Su','Mo','Tu','We','Th','Fr','Sa'] %}
+              <small>{{ label }}</small>
+            {% endfor %}
+            {% for d in month.days %}
+              <a href="/?day={{ d }}#calendar"
+                 aria-label="{{ d.strftime('%A, %B %d, %Y') }}{% if d in month.occupied %}, has events{% endif %}"
+                 {% if d == month.selected %}aria-current="date"{% endif %}
+                 class="{% if d.month != month.selected.month %}outside {% endif %}{% if d == month.today %}today {% endif %}{% if d in month.occupied %}occupied{% endif %}">
+                {{ d.day }}
+              </a>
+            {% endfor %}
+          </div>
+          <p>Pick a day to see or add events. Dots mark scheduled days.</p>
+        </div>
+        <div id="new">
+          <small>{{ zone }}</small>
+          <h2>{{ month.selected.strftime('%A, %B %d') }}</h2>
+          {% for e in month.agenda %}
+            <article>
+              <small>
+                {% if e.day %}All day{% else %}
+                  {{ e.start.strftime('%b %d, %I:%M %p') }} –
+                  {{ e.finish.strftime('%b %d, %I:%M %p') }}
+                {% endif %} · {{ e.who }}
+              </small>
+              <strong>{{ e.title }}</strong>
+              {% if e.id %}
+                <details>
+                  <summary>Manage</summary>
+                  <form method="post" action="/cancel">
+                    {{ fields(e.id) }}
+                    <button>Delete for everyone</button>
+                  </form>
+                </details>
+              {% endif %}
+            </article>
+          {% else %}
+            <p>No events for this day.</p>
+          {% endfor %}
+          <form method="post" action="/event" id="event-form">
+            {{ fields() }}
+            <label>Shared event
+              <input name="name" required maxlength="100" placeholder="Dinner, recycling, rent…" />
+            </label>
+            <label class="check"><input type="checkbox" name="all_day" value="1" /> All day</label>
+            <label><span id="start-label">Starts</span>
+              <input type="datetime-local" name="start" required value="{{ month.begin }}" />
+            </label>
+            <label id="finish-label">Ends
+              <input type="datetime-local" name="finish" required value="{{ month.end }}" />
+            </label>
+            <button>Add to household</button>
+          </form>
+        </div>
+      </section>
       <main>
         <div>
           <section>
@@ -131,27 +197,6 @@
           </section>
         </div>
         <aside>
-          <section>
-            <h2 id="new">Add a shared event</h2>
-            <form method="post" action="/event">
-              {{ fields() }}
-              <input
-                required
-                name="name"
-                maxlength="100"
-                placeholder="Event title"
-              />
-              <label>
-                From
-                <input required type="datetime-local" name="start" />
-              </label>
-              <label>
-                Until
-                <input required type="datetime-local" name="finish" />
-              </label>
-              <button>Add to household</button>
-            </form>
-          </section>
           <section>
             <h2 id="feeds">My calendars</h2>
             {% for f in feeds %}

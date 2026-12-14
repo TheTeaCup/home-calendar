@@ -2,6 +2,10 @@
 
 A Raspberry Pi 4 household calendar for a Waveshare 7.5-inch E-Ink display. The local dashboard manages accounts, shared events, calendar subscriptions, Ecowitt weather and readsb flyovers.
 
+## Add a household event
+
+Sign in, open Calendar and select a date. Dots mark scheduled days. Enter a title and select the start and end times in the displayed home time zone, or check All day for a single date. Choose Add to household. Both accounts can see the saved event and remove it under Manage. The E-Ink display shows the next three events on its regular refresh cycle. Subscribed calendars remain read-only.
+
 ## Install on the calendar Pi from GitHub
 
 Run as root on Raspberry Pi OS with Python 3.11 or newer. Reserve 192.168.0.53 for this Pi in your router. The installer checks for this address and an available port 80. Stop the old foreground app with Ctrl+C. Keep the original instance directory if you want to import its data.

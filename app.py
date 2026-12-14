@@ -1,3 +1,4 @@
+import calendar
 import hmac
 import ipaddress
 import json
@@ -8,7 +9,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
@@ -66,6 +67,9 @@ with closing(db()) as c:
     CREATE TABLE IF NOT EXISTS gateway(id INTEGER PRIMARY KEY,ip TEXT);
     CREATE TABLE IF NOT EXISTS weather(id INTEGER PRIMARY KEY,data TEXT,stamp REAL);
     """)
+
+    if "all_day" not in {row["name"] for row in c.execute("pragma table_info(events)")}:
+        c.execute("alter table events add column all_day integer not null default 0")
 
 
 @app.cli.command("setup")
@@ -205,19 +209,26 @@ def sync():
             )
 
 
-def snapshot(c):
+def snapshot(c, include_past=False):
     t = now()
     rows = []
 
     def add(a, b, title, who, day=False, ident=None):
         a, b = map(datetime.fromisoformat, (a, b))
-        if b > t or a >= t:
+        if include_past or b > t or a >= t:
             rows.append(
                 dict(start=a, finish=b, title=title, who=who, day=day, id=ident)
             )
 
     for e in c.execute("select * from events"):
-        add(e["start"], e["finish"], e["title"], "Home", ident=e["id"])
+        add(
+            e["start"],
+            e["finish"],
+            e["title"],
+            "Home",
+            day=bool(e["all_day"]),
+            ident=e["id"],
+        )
     for f in c.execute(
         "select cache,name from feeds join users on owner=users.id where mode!='hidden'"
     ):
@@ -358,14 +369,53 @@ def png():
     return Response(out.getvalue(), mimetype="image/png")
 
 
+def month_view(t, rows):
+    today = t.date()
+    try:
+        selected = date.fromisoformat(request.args.get("day", today.isoformat()))
+        if not 1900 <= selected.year <= 9998:
+            raise ValueError
+    except ValueError:
+        selected = today
+    first = selected.replace(day=1)
+    after = (first + timedelta(days=32)).replace(day=1)
+    days = list(calendar.Calendar(6).itermonthdates(selected.year, selected.month))
+    occupied = set()
+    agenda = []
+    for event in rows:
+        start = local(event["start"]).date()
+        end = local(event["finish"] - timedelta(microseconds=1)).date()
+        end = max(start, end)
+        if start <= selected <= end:
+            agenda.append(event)
+        if start <= days[-1] and end >= days[0]:
+            occupied.update(day for day in days if start <= day <= end)
+    hour = t.hour + 1 if selected == today else 9
+    begin = local(selected) + timedelta(
+        hours=min(23, hour), minutes=t.minute if hour == 24 else 0
+    )
+    return dict(
+        selected=selected,
+        today=today,
+        days=days,
+        occupied=occupied,
+        agenda=agenda,
+        previous=(first - timedelta(days=1)).replace(day=1),
+        following=after,
+        begin=begin.strftime("%Y-%m-%dT%H:%M"),
+        end=(begin + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+    )
+
+
 @app.get("/")
 def index():
     if not g.u:
         return render_template("home.html")
-    t, events, w = snapshot(g.c)
+    t, rows, w = snapshot(g.c, include_past=True)
     return render_template(
         "home.html",
-        events=events,
+        events=[e for e in rows if e["finish"] > t or e["start"] >= t],
+        month=month_view(t, rows),
         minimum=t.strftime("%Y-%m-%dT%H:%M"),
         feeds=g.c.execute("select * from feeds where owner=?", (g.u["id"],)),
         users=g.c.execute("select id,name,admin from users"),
@@ -468,17 +518,35 @@ def change(action):
             and check_password_hash(g.u["pw"], f["old"])
         ):
             q("update users set pw=? where id=?", (generate_password_hash(pw), uid))
-        elif action == "event" and 0 < len(name) <= 100:
-            a, b = (
-                local(datetime.fromisoformat(f["start"])),
-                local(datetime.fromisoformat(f["finish"])),
-            )
-            if b <= a:
-                raise ValueError
+        elif action == "event":
+            all_day = f.get("all_day") == "1"
+            try:
+                if not 0 < len(name) <= 100:
+                    raise ValueError
+                if all_day:
+                    a = local(date.fromisoformat(f["start"][:10]))
+                    b = a + timedelta(days=1)
+                else:
+                    a, b = (
+                        local(datetime.fromisoformat(f[key]))
+                        for key in ("start", "finish")
+                    )
+                    for dt in (a, b):
+                        if datetime.fromtimestamp(dt.timestamp(), tz) != dt:
+                            raise ValueError
+                if b <= a or not 1900 <= a.year <= 9998:
+                    raise ValueError
+            except (ValueError, OverflowError, OSError):
+                flash(
+                    "Enter a title and valid local times. End time must be after start time."
+                )
+                return redirect("/#new")
             q(
-                "insert into events values(NULL,?,?,?,?)",
-                (uid, name, a.isoformat(), b.isoformat()),
+                "insert into events(owner,title,start,finish,all_day) values(?,?,?,?,?)",
+                (uid, name, a.isoformat(), b.isoformat(), int(all_day)),
             )
+            flash("Added to the shared household calendar.", "saved")
+            return redirect(f"/?day={a.date()}#new")
         elif action == "cancel":
             q("delete from events where id=?", (ident,))
         elif action == "detach":
