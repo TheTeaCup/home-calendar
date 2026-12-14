@@ -306,6 +306,9 @@ def status():
 
 @app.before_request
 def before():
+    host = os.getenv("HOUSE_HTTP_HOST")
+    if host and request.headers.get("Host") not in (host, f"{host}:80"):
+        abort(400)
     if network and ipaddress.ip_address(request.remote_addr) not in network:
         abort(403)
     g.c = db()

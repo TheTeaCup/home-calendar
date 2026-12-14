@@ -10,7 +10,8 @@ Group=home-calendar
 WorkingDirectory=/opt/home-calendar
 EnvironmentFile=/etc/home-calendar/settings
 Environment=HOUSE_DATA=/var/lib/home-calendar
-Environment=HTTPS=1
+Environment=HOUSE_HTTP_HOST=192.168.0.53
+Environment=HTTPS=0
 Environment=PYTHONPATH=/opt/home-calendar/drivers
 Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=LG_WD=/var/lib/home-calendar

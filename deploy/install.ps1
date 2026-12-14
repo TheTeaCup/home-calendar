@@ -1,5 +1,5 @@
 param(
-    [string]$Pi = "calendar.local",
+    [string]$Pi = "192.168.0.53",
     [ipaddress]$Weather,
     [ipaddress]$Aircraft
 )

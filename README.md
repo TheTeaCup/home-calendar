@@ -2,27 +2,54 @@
 
 A Raspberry Pi 4 household calendar for a Waveshare 7.5-inch E-Ink display. The local dashboard manages accounts, shared events, calendar subscriptions, Ecowitt weather and readsb flyovers.
 
-## Install or update from Windows
+## Install on the calendar Pi from GitHub
 
-This deployment targets a Pi named calendar with Raspberry Pi OS, SPI enabled, a V2 display and the Waveshare drivers in /root/e-Paper. Stop the old foreground app with Ctrl+C before the first install. Reserve the Pi address in your router. From the project directory, replace the two example addresses with your own.
+Run as root on Raspberry Pi OS with Python 3.11 or newer. Reserve 192.168.0.53 for this Pi in your router. The installer checks for this address and an available port 80. Stop the old foreground app with Ctrl+C. Keep the original instance directory if you want to import its data.
 
-~~~powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install.ps1 -Weather 192.168.1.20 -Aircraft 192.168.1.21
-~~~
-
-The command uses SCP and SSH as root on calendar.local. Use -Pi with an IP address if needed. Confirm the host fingerprint on the Pi with ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub. Enter credentials only at SSH prompts. No GitHub push is required. The copy in /root/home-calendar is left alone. If you use a Pi checkout instead, run the following there as root with your own addresses.
+On a fresh OS, install Git and enable SPI. Reboot once and reconnect.
 
 ~~~bash
-ECOWITT_IP=192.168.1.20 ADSB_IP=192.168.1.21 bash deploy/install.sh
+apt update
+apt install -y git
+raspi-config nonint do_spi 0
+reboot
 ~~~
+
+For a fresh checkout, run the following. Skip the Waveshare clone if the driver already exists.
+
+~~~bash
+cd /root
+git clone https://github.com/TheTeaCup/home-calendar.git
+if [ ! -d /root/e-Paper ]; then
+  git clone --depth 1 https://github.com/waveshareteam/e-Paper.git /root/e-Paper
+fi
+cd /root/home-calendar
+ECOWITT_IP=192.168.0.72 ADSB_IP=192.168.0.3 bash deploy/install.sh
+~~~
+
+For updates to an existing checkout, use the following instead.
+
+~~~bash
+cd /root/home-calendar
+git pull --ff-only
+ECOWITT_IP=192.168.0.72 ADSB_IP=192.168.0.3 bash deploy/install.sh
+~~~
+
+## Deploy directly from Windows
+
+From the VS Code project directory, run the following to upload the current local files without pushing to GitHub. This requires the same Pi and driver setup.
+
+~~~powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy\install.ps1 -Weather 192.168.0.72 -Aircraft 192.168.0.3
+~~~
+
+The script uses SCP and SSH as root on 192.168.0.53. Verify the SSH fingerprint on the Pi with ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub.
 
 On first install the service copies the existing SQLite database from /root/home-calendar/instance into /var/lib/home-calendar. It generates a new session secret. Sign in again with your original account. If there is no admin, the installer prompts for one. Updates preserve the service database and /etc/home-calendar/settings. Run the installer again after code changes. Running git pull alone does not update the service.
 
 ## Dashboard
 
-Open https://calendar.local on the home network. The installer generates a self-signed certificate. Compare its SHA-256 fingerprint in your browser with the installer output before trusting it. If the browser blocks local certificates, import the verified public certificate from /etc/home-calendar/calendar.crt for this device using your browser's certificate settings. Keep the private key on the Pi. Reinstall before the one-year certificate expires to renew it in the final week.
-
-HTTPS binds to the Pi's private IPv4 address and the app accepts requests from the detected home subnet. This includes wired devices sharing that subnet. Isolate guests at the router and never forward port 443. If the IP changes, rerun installation. For a subnet change also update HOUSE_NET in /etc/home-calendar/settings.
+Open http://192.168.0.53 from the home subnet. The systemd socket listens on that IPv4 address on port 80. Other Host headers are rejected. The app also allows wired clients on the same subnet. HTTP sends logins, session cookies and calendar links without encryption. Use only on a trusted network and never forward port 80. The service starts automatically after reboot.
 
 - **Display** defaults to five minutes. Admins can select 5, 10, 15, 30 or 60 minutes. Manual refresh observes a three-minute minimum while running. The browser preview updates every minute. Status updates every 15 seconds.
 - **Housemates** lets the admin create or remove accounts. Each member can change their password and manage their own feeds. Everyone can add or delete shared household events.
