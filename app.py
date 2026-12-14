@@ -62,6 +62,7 @@ with closing(db()) as c:
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE COLLATE NOCASE,pw TEXT,admin INT);
     CREATE TABLE IF NOT EXISTS feeds(id INTEGER PRIMARY KEY AUTOINCREMENT,owner REFERENCES users ON DELETE CASCADE,label TEXT,url TEXT,mode TEXT,cache TEXT DEFAULT '[]',status TEXT DEFAULT 'Waiting');
     CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,owner REFERENCES users ON DELETE SET NULL,title TEXT,start TEXT,finish TEXT);
+    CREATE TABLE IF NOT EXISTS screen(id INTEGER PRIMARY KEY,minutes INTEGER);
     CREATE TABLE IF NOT EXISTS gateway(id INTEGER PRIMARY KEY,ip TEXT);
     CREATE TABLE IF NOT EXISTS weather(id INTEGER PRIMARY KEY,data TEXT,stamp REAL);
     """)
@@ -230,8 +231,83 @@ def snapshot(c):
     )
 
 
+started = time.monotonic()
+intervals = (5, 10, 15, 30, 60)
+panel_enabled = os.getenv("PANEL") in ("V1", "V2")
+panel_state = "Starting" if panel_enabled else "Preview only"
+last_success = None
+wake = threading.Event()
+manual = threading.Event()
+network = (
+    ipaddress.ip_network(os.environ["HOUSE_NET"]) if os.getenv("HOUSE_NET") else None
+)
+
+
+def minutes(c):
+    row = c.execute("select minutes from screen where id=1").fetchone()
+    return row[0] if row and row[0] in intervals else 5
+
+
+def remaining(last, interval, requested):
+    if last is None:
+        return 0
+    # A manual request cannot bypass the panel's minimum refresh interval.
+    return max(0, last + (180 if requested else 60 * interval) - time.monotonic())
+
+
+def paint():
+    global last_success, panel_state
+    from board import display
+
+    first_poll.wait(8)
+    flights.ready.wait(7)
+    last = None
+    while True:
+        wake.clear()
+        try:
+            with closing(db()) as c:
+                delay = remaining(last, minutes(c), manual.is_set())
+                if not delay:
+                    manual.clear()
+                    image = render_board(c)
+            if delay:
+                wake.wait(delay)
+                continue
+            panel_state = "Refreshing"
+            last = time.monotonic()
+            display(image)
+            last_success = now().strftime("%a %I:%M:%S %p")
+            panel_state = "Ready"
+        except Exception:
+            last = time.monotonic()
+            panel_state = "Refresh failed"
+            logging.exception("Panel refresh failed")
+
+
+def health(c):
+    row = c.execute("select stamp from weather where id=1").fetchone()
+    age = max(0, int(time.time() - row[0])) if row else None
+    elapsed = int(time.monotonic() - started)
+    return dict(
+        panel="Queued" if manual.is_set() else panel_state,
+        last=last_success or "No refresh yet",
+        weather=f"{age // 60} min ago" if age is not None and age < 1800 else "Offline",
+        aircraft=flights.status if flights.settings(c)[0] else "Off",
+        uptime=f"{elapsed // 3600}h {elapsed // 60 % 60}m",
+    )
+
+
+@app.get("/status.json")
+def status():
+    if not g.u:
+        abort(403)
+    return health(g.c)
+
+
 @app.before_request
 def before():
+    if network and ipaddress.ip_address(request.remote_addr) not in network:
+        abort(403)
     g.c = db()
     g.u = g.c.execute(
         "select * from users where id=?", (session.get("uid"),)
@@ -293,6 +369,10 @@ def index():
         zone=str(tz),
         gateway_ip=gateway(g.c) if g.u["admin"] else "",
         has_weather=bool(w),
+        state=health(g.c),
+        intervals=intervals,
+        minutes=minutes(g.c),
+        panel_enabled=panel_enabled,
         radar=flights.settings(g.c) if g.u["admin"] else None,
         flight_log=flights.history(g.c, t),
         flight_status=flights.status,
@@ -318,7 +398,24 @@ def change(action):
     uid = g.u["id"]
     ident = f.get("id")
     try:
-        if action == "radar":
+        if action in ("interval", "refresh"):
+            if not g.u["admin"]:
+                abort(403)
+            if action == "interval":
+                value = int(f["minutes"])
+                if value not in intervals:
+                    abort(400)
+                q("replace into screen values(1,?)", (value,))
+                flash(f"Screen refresh set to every {value} minutes.")
+            elif panel_enabled:
+                manual.set()
+                flash(
+                    "Refresh queued. The screen waits at least three minutes between updates."
+                )
+            else:
+                flash("Preview only. No physical panel configured.")
+            wake.set()
+        elif action == "radar":
             if not g.u["admin"]:
                 abort(403)
             try:
@@ -442,7 +539,7 @@ def receive():
     return "success"
 
 
-if __name__ == "__main__":
+def start_workers():
     from waitress import serve
 
     host = os.getenv("HOUSE_BIND", "127.0.0.1")
@@ -471,19 +568,12 @@ if __name__ == "__main__":
             kwargs=dict(host=host, port=8081),
             daemon=True,
         ).start()
-    if os.getenv("PANEL") in ("V1", "V2"):
-        from board import display
-
-        def paint():
-            first_poll.wait(8)
-            flights.ready.wait(7)
-            while True:
-                try:
-                    with closing(db()) as c:
-                        display(render_board(c))
-                except Exception:
-                    logging.exception("Panel refresh failed")
-                time.sleep(900)
-
+    if panel_enabled:
         threading.Thread(target=paint, daemon=True).start()
-    serve(app, host=host, port=8080)
+    return host
+
+
+if __name__ == "__main__":
+    from waitress import serve
+
+    serve(app, host=start_workers(), port=8080)

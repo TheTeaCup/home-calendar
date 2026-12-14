@@ -109,3 +109,37 @@ details form {
     padding: 16px;
   }
 }
+nav, .metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+nav a {
+  color: #164b42;
+  text-decoration: none;
+  padding: 8px 13px;
+  border-radius: 20px;
+  background: #e0e9e0;
+  font-weight: 600;
+}
+nav a:hover, button:hover { background: #103f35; color: white; }
+.metrics { display: grid; grid-template-columns: repeat(4, 1fr); }
+.metrics div {
+  background: #173f38;
+  color: white;
+  padding: 16px 20px;
+  border-radius: 14px;
+}
+.metrics small { color: #b4ded2; text-transform: uppercase; }
+.metrics strong { display: block; margin-top: 6px; font-size: 1.1rem; }
+#display { align-items: end; }
+#display label { font-weight: 600; }
+button:disabled { opacity: .55; cursor: default; }
+:target { scroll-margin-top: 18px; }
+@media(max-width: 650px) {
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metrics div { padding: 12px; }
+  nav a { font-size: 14px; }
+  input, select, button { min-height: 44px; }
+}

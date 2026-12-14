@@ -6,3 +6,9 @@ __pycache__/
 *.pem
 *.ics
 *.key
+.ruff_cache/
+.pytest_cache/
+*.pyc
+*.db-*
+*.crt
+*.tar.gz

@@ -27,6 +27,7 @@
         placeholder="Password · 12+ characters"
       />
     {% endmacro %}
+    <script defer src="/static/dashboard.js"></script>
   </head>
   <body>
     <header>
@@ -52,14 +53,46 @@
         </form>
       </section>
     {% else %}
+      <nav>
+        <a href="#overview">Overview</a>
+        <a href="#agenda">Agenda</a>
+        <a href="#new">Add event</a>
+        <a href="#feeds">My calendars</a>
+        <a href="#flights">Flyovers</a>
+        {% if g.u.admin %}
+          <a href="#display">Display</a>
+          <a href="#sensors">Receivers</a>
+          <a href="#users">Housemates</a>
+        {% endif %}
+      </nav>
+      <div class="metrics" id="overview">
+        {% for key,title in [('panel','E-Ink'),('weather','Weather'),('aircraft','Aircraft'),('uptime','App uptime')] %}
+          <div><small>{{ title }}</small><strong data-value="{{ key }}">{{ state[key] }}</strong></div>
+        {% endfor %}
+      </div>
       <main>
         <div>
           <section>
-            <small>SHARED DISPLAY · {{ zone }}</small>
-            <img src="/board.png" alt="Calendar and station readings" />
+            <small>LIVE PREVIEW · {{ zone }}</small>
+            <img id="preview" src="/board.png" alt="Calendar, weather and latest flyover" />
+            <p>Last successful screen update · <strong data-value="last">{{ state.last }}</strong></p>
+            {% if g.u.admin %}
+              <form id="display" method="post" action="/interval">
+                {{ fields() }}
+                <label>Screen refresh
+                  <select name="minutes">
+                    {% for value in intervals %}
+                      <option value="{{ value }}" {% if value==minutes %}selected{% endif %}>Every {{ value }} minutes</option>
+                    {% endfor %}
+                  </select>
+                </label>
+                <button>Save interval</button>
+                <button formaction="/refresh" {% if not panel_enabled %}disabled{% endif %}>Refresh screen</button>
+              </form>
+            {% endif %}
           </section>
           <section>
-            <details>
+            <details id="flights">
               <summary>Flyovers · {{ flight_status }} · Last 24 hours</summary>
               <p>Closest observed position per pass, relative to the receiver. Reload for updates.</p>
               {% for f in flight_log %}
@@ -73,7 +106,7 @@
             </details>
           </section>
           <section>
-            <h2>Household agenda</h2>
+            <h2 id="agenda">Household agenda</h2>
             {% for e in events %}
               <article>
                 <small>
@@ -99,7 +132,7 @@
         </div>
         <aside>
           <section>
-            <h2>Add a shared event</h2>
+            <h2 id="new">Add a shared event</h2>
             <form method="post" action="/event">
               {{ fields() }}
               <input
@@ -120,7 +153,7 @@
             </form>
           </section>
           <section>
-            <h2>My calendars</h2>
+            <h2 id="feeds">My calendars</h2>
             {% for f in feeds %}
               <article>
                 <strong>{{ f.label }}</strong>
@@ -160,7 +193,7 @@
           </section>
           {% if g.u.admin %}
             <section>
-              <h2>Aircraft receiver</h2>
+              <h2 id="sensors">Aircraft receiver</h2>
               <form method="post" action="/radar">
                 {{ fields() }}
                 <label>readsb IP · port 8507<input name="ip" value="{{ radar[0] }}" /></label>
@@ -181,10 +214,10 @@
                 </label>
                 <button>Save gateway</button>
               </form>
-              <p>Leave blank to turn off polling. Readings update every minute. The display refreshes every 15 minutes.</p>
+              <p>Leave blank to turn off polling. Readings update every minute. The display refreshes every {{ minutes }} minutes.</p>
             </section>
             <section>
-              <h2>Housemates</h2>
+              <h2 id="users">Housemates</h2>
               {% for u in users %}
                 <article>
                   {{ u.name }}{% if u.admin %}
