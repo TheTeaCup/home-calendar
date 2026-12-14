@@ -60,6 +60,12 @@ Open http://192.168.0.53 from the home subnet. The systemd socket listens on tha
 - **My calendars** accepts supported Google, Outlook and iCloud ICS subscription links. Busy only hides titles. Hidden pauses the feed and clears its cache. Sync runs every 15 minutes. Treat links as secrets. The SQLite database stores links and event data in plain text. Protect backups.
 - **Receivers** stores private IPv4 addresses. Ecowitt readings refresh every minute and expire after 30 minutes. Aircraft polling runs every 10 seconds using readsb on port 8507. Distance is relative to the receiver. The history shows up to 100 passes from the past 24 hours. Saved dashboard settings override environment values.
 
+## Optional airport routes
+
+Under Receivers, check Show airport routes and save. The Pi sends eligible airline callsigns from the 24-hour flyover history to [ADSBDB](https://www.adsbdb.com/) over HTTPS. The feature defaults to off. No API key is required. The lookup omits your receiver location and skips aircraft identifiers without a callsign.
+
+Matches show published origin and destination codes in Flyovers and alongside the latest callsign on E-Ink. Codes use IATA where available, otherwise ICAO. Schedules, reused callsigns and diversions can cause mismatches. Without a match the panel retains its aircraft type field. Lookup results are kept in memory only. The dashboard preview updates every minute and the physical screen follows its normal refresh interval.
+
 ## Service management
 
 ~~~bash

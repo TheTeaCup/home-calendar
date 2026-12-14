@@ -163,7 +163,7 @@
               <p>Closest observed position per pass, relative to the receiver. Reload for updates.</p>
               {% for f in flight_log %}
                 <article>
-                  <strong>{{ f.flight }} {{ f.model }} · {{ f.when }}</strong>
+                  <strong>{{ f.flight }} {{ f.model }} · {{ f.when }}{% if f.route %} · {{ f.route }}{% endif %}</strong>
                   <small>{{ "%.1f"|format(f.miles) }} mi · {{ f.feet }} ft{% if f.mph is not none %} · {{ f.mph }} mph{% endif %}</small>
                 </article>
               {% else %}
@@ -244,6 +244,11 @@
                 <label>readsb IP · port 8507<input name="ip" value="{{ radar[0] }}" /></label>
                 <label>Radius (mi)<input type="number" min="0.1" max="100" step="0.1" name="radius" value="{{ radar[1] }}" required /></label>
                 <label>Altitude limit (ft)<input type="number" min="1000" max="65000" name="ceiling" value="{{ radar[2] }}" required /></label>
+                <label class="route-option">
+                  <input type="checkbox" name="routes" value="1" {% if routes_enabled %}checked{% endif %} />
+                  Show airport routes
+                </label>
+                <small>Looks up airline callsigns from the last 24 hours at ADSBDB. No receiver coordinates are sent. Published routes may differ from actual flights.</small>
                 <button>Save receiver</button>
               </form>
               <p>Leave the address blank to disable tracking. Changing settings clears previous sightings.</p>

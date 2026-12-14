@@ -427,6 +427,7 @@ def index():
         minutes=minutes(g.c),
         panel_enabled=panel_enabled,
         radar=flights.settings(g.c) if g.u["admin"] else None,
+        routes_enabled=flights.routes_enabled(g.c),
         flight_log=flights.history(g.c, t),
         flight_status=flights.status,
     )
@@ -473,7 +474,11 @@ def change(action):
                 abort(403)
             try:
                 flights.configure(
-                    g.c, f["ip"].strip(), float(f["radius"]), int(f["ceiling"])
+                    g.c,
+                    f["ip"].strip(),
+                    float(f["radius"]),
+                    int(f["ceiling"]),
+                    f.get("routes") == "1",
                 )
             except ValueError:
                 flash("Use a private IPv4 address, 0.1–100 miles and 1,000–65,000 ft.")
@@ -629,6 +634,7 @@ def start_workers():
                 logging.exception("Sync interrupted")
             refresh.wait(900)
 
+    threading.Thread(target=flights.route_worker, args=(db,), daemon=True).start()
     threading.Thread(target=flights.worker, args=(db,), daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=weather_worker, daemon=True).start()

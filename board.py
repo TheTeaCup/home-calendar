@@ -73,8 +73,12 @@ def draw(t, events, w, flight=None, status="Tracking off"):
     put(475, 220, "LAST FLYOVER", 16, True)
     if flight:
         put(777, 220, flight["when"], 14, False, "rm", 155)
-        put(475, 251, flight["flight"], 22, True, width=189)
-        put(777, 251, flight["model"], 17, True, "rm", 105)
+        if flight.get("route"):
+            put(475, 251, flight["flight"], 20, True, width=140)
+            put(777, 251, flight["route"], 18, True, "rm", 160)
+        else:
+            put(475, 251, flight["flight"], 22, True, width=189)
+            put(777, 251, flight["model"], 17, True, "rm", 105)
         speed = f"{flight['mph']} mph" if flight["mph"] is not None else "—"
         put(475, 282, f"{flight['feet']:,} ft", 16)
         put(633, 282, speed, 16, False, "mm")
