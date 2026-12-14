@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Home Calendar</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    {% macro fields(id='') %}
+      <input type="hidden" name="csrf" value="{{ g.token }}" />
+      <input type="hidden" name="id" value="{{ id }}" />
+    {% endmacro %}
+    {% macro modes(current='busy') %}
+      <select name="mode" aria-label="Visibility">
+        {% for key,label in [('busy','Busy only'),('details','Show titles'),('hidden','Hidden')] %}
+          <option value="{{ key }}" {% if current==key %}selected{% endif %}>
+            {{ label }}
+          </option>
+        {% endfor %}
+      </select>
+    {% endmacro %}
+    {% macro password() %}
+      <input
+        required
+        type="password"
+        name="password"
+        minlength="12"
+        placeholder="Password · 12+ characters"
+      />
+    {% endmacro %}
+  </head>
+  <body>
+    <header>
+      <h1>Home Calendar</h1>
+      {% if g.u %}
+        <form method="post" action="/logout">
+          {{ fields() }}{{ g.u.name }}
+          <button>Sign out</button>
+        </form>
+      {% endif %}
+    </header>
+    {% for message in get_flashed_messages() %}
+      <p role="alert">{{ message }}</p>
+    {% endfor %}
+    {% if not g.u %}
+      <section class="login">
+        <h2>Welcome home</h2>
+        <form method="post" action="/login">
+          {{ fields() }}
+          <input name="name" placeholder="Username" required />
+          {{ password() }}
+          <button>Sign in</button>
+        </form>
+      </section>
+    {% else %}
+      <main>
+        <div>
+          <section>
+            <small>SHARED DISPLAY · {{ zone }}</small>
+            <img src="/board.png" alt="Calendar and station readings" />
+          </section>
+          <section>
+            <h2>Household agenda</h2>
+            {% for e in events %}
+              <article>
+                <small>
+                  {{ e.start.strftime('%a %b %d') }} ·
+                  {{ 'All day' if e.day else e.start.strftime('%I:%M %p') }} ·
+                  {{ e.who }}
+                </small>
+                <strong>{{ e.title }}</strong>
+                {% if e.id %}
+                  <details>
+                    <summary>Manage</summary>
+                    <form method="post" action="/cancel">
+                      {{ fields(e.id) }}
+                      <button>Delete for everyone</button>
+                    </form>
+                  </details>
+                {% endif %}
+              </article>
+            {% else %}
+              Your next events will appear here.
+            {% endfor %}
+          </section>
+        </div>
+        <aside>
+          <section>
+            <h2>Add a shared event</h2>
+            <form method="post" action="/event">
+              {{ fields() }}
+              <input
+                required
+                name="name"
+                maxlength="100"
+                placeholder="Event title"
+              />
+              <label>
+                From
+                <input required type="datetime-local" name="start" />
+              </label>
+              <label>
+                Until
+                <input required type="datetime-local" name="finish" />
+              </label>
+              <button>Add to household</button>
+            </form>
+          </section>
+          <section>
+            <h2>My calendars</h2>
+            {% for f in feeds %}
+              <article>
+                <strong>{{ f.label }}</strong>
+                <small>{{ 'Paused' if f.mode=='hidden' else f.status }}</small>
+                <form method="post" action="/privacy">
+                  {{ fields(f.id) }}{{ modes(f.mode) }}
+                  <button>Save</button>
+                </form>
+                <form method="post" action="/detach">
+                  {{ fields(f.id) }}
+                  <button class="quiet">Disconnect</button>
+                </form>
+              </article>
+            {% endfor %}
+            <p>
+              Use a Google, Outlook or iCloud subscription link. Everyone at
+              home can see the times and titles you choose to share.
+            </p>
+            <form method="post" action="/attach">
+              {{ fields() }}
+              <input
+                name="name"
+                required
+                maxlength="40"
+                placeholder="Calendar name"
+              />
+              <input
+                type="password"
+                name="url"
+                autocomplete="off"
+                required
+                placeholder="ICS subscription link"
+              />
+              {{ modes() }}
+              <button>Connect calendar</button>
+            </form>
+          </section>
+          {% if g.u.admin %}
+            <section>
+              <h2>Housemates</h2>
+              {% for u in users %}
+                <article>
+                  {{ u.name }}{% if u.admin %}
+                    · Admin
+                  {% else %}
+                    <details>
+                      <summary>Remove account</summary>
+                      <form method="post" action="/remove">
+                        {{ fields(u.id) }}
+                        <button>Delete account and feeds</button>
+                      </form>
+                    </details>
+                  {% endif %}
+                </article>
+              {% endfor %}
+              <form method="post" action="/invite">
+                {{ fields() }}
+                <input
+                  name="name"
+                  placeholder="New username"
+                  required
+                  maxlength="24"
+                />
+                {{ password() }}
+                <button>Create account</button>
+              </form>
+            </section>
+          {% endif %}
+          <section>
+            <details>
+              <summary>Change my password</summary>
+              <form method="post" action="/password">
+                {{ fields() }}
+                <input
+                  type="password"
+                  name="old"
+                  placeholder="Current password"
+                  required
+                />
+                {{ password() }}
+                <button>Save password</button>
+              </form>
+            </details>
+          </section>
+        </aside>
+      </main>
+    {% endif %}
+  </body>
+</html>
