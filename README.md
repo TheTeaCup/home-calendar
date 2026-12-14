@@ -53,3 +53,9 @@ Use V1 for 640 × 384 or V2 for 800 × 480 black and white. Without PANEL the we
 
 For a compatible Ecowitt custom upload gateway, set STATION_KEY to the exact PASSKEY sent by your gateway. The optional HTTP listener accepts form posts at /weather on port 8081 on HOUSE_BIND. With loopback binding, proxy only that endpoint to the station and restrict the source to its IP. Missing fields show dashes. Readings expire after 30 minutes. Gateway model and physical panel still need verification.
 
+
+## Ecowitt GW2000B local polling
+
+From the activated Pi environment, test with `python ecowitt.py YOUR_GATEWAY_IP`. Start with `ECOWITT_IP=YOUR_GATEWAY_IP python app.py` in your usual panel environment. Alternatively, save a private IPv4 address under Ecowitt gateway in the admin dashboard. A saved value overrides the environment, including a blank value to disable polling. Leave STATION_KEY unset for polling alone.
+
+Polling uses the local HTTP endpoint /get_livedata_info every minute. The display refreshes every 15 minutes. Reload the dashboard to see the latest cached values. Failed polls preserve readings for up to 30 minutes from the last success. Missing fields show dashes. The piezo daily total comes from 0x10.

@@ -1,6 +1,7 @@
 import hmac
 import ipaddress
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -14,7 +15,6 @@ from urllib.request import HTTPRedirectHandler, build_opener
 from zoneinfo import ZoneInfo
 
 import recurring_ical_events
-from board import draw
 from flask import (
     Flask,
     Response,
@@ -28,6 +28,9 @@ from flask import (
 )
 from icalendar import Calendar
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import ecowitt
+from board import draw
 
 app = Flask(__name__)
 root = Path(os.getenv("HOUSE_DATA", Path(__file__).parent / "instance"))
@@ -57,6 +60,7 @@ with closing(db()) as c:
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE COLLATE NOCASE,pw TEXT,admin INT);
     CREATE TABLE IF NOT EXISTS feeds(id INTEGER PRIMARY KEY AUTOINCREMENT,owner REFERENCES users ON DELETE CASCADE,label TEXT,url TEXT,mode TEXT,cache TEXT DEFAULT '[]',status TEXT DEFAULT 'Waiting');
     CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,owner REFERENCES users ON DELETE SET NULL,title TEXT,start TEXT,finish TEXT);
+    CREATE TABLE IF NOT EXISTS gateway(id INTEGER PRIMARY KEY,ip TEXT);
     CREATE TABLE IF NOT EXISTS weather(id INTEGER PRIMARY KEY,data TEXT,stamp REAL);
     """)
 
@@ -137,6 +141,44 @@ def parse(data, mode):
     return json.dumps(rows)
 
 
+weather_changed = threading.Event()
+
+
+def gateway(c):
+    row = c.execute("select ip from gateway where id=1").fetchone()
+    return row[0] if row else os.getenv("ECOWITT_IP", "")
+
+
+def poll_weather():
+    with closing(db()) as c:
+        ip = gateway(c)
+        if not ip:
+            return
+        data = ecowitt.read(ip)
+        c.execute("BEGIN IMMEDIATE")
+        if gateway(c) == ip:
+            c.execute(
+                "replace into weather values(1,?,?)", (json.dumps(data), time.time())
+            )
+        c.commit()
+
+
+def weather_worker():
+    while True:
+        weather_changed.clear()
+        try:
+            poll_weather()
+        except Exception as error:
+            logging.warning(
+                "Ecowitt unavailable (%s). Retrying in 60 seconds.",
+                type(error).__name__,
+            )
+        finally:
+            first_poll.set()
+        weather_changed.wait(60)
+
+
+first_poll = threading.Event()
 refresh = threading.Event()
 
 
@@ -235,6 +277,8 @@ def index():
         feeds=g.c.execute("select * from feeds where owner=?", (g.u["id"],)),
         users=g.c.execute("select id,name,admin from users"),
         zone=str(tz),
+        gateway_ip=gateway(g.c) if g.u["admin"] else "",
+        has_weather=bool(w),
     )
 
 
@@ -257,7 +301,26 @@ def change(action):
     uid = g.u["id"]
     ident = f.get("id")
     try:
-        if action == "logout":
+        if action == "gateway":
+            if not g.u["admin"]:
+                abort(403)
+            ip = f.get("ip", "").strip()
+            if ip:
+                try:
+                    ip = ecowitt.address(ip)
+                except ValueError:
+                    flash(
+                        "Enter a private IPv4 address or leave it blank to disable polling."
+                    )
+                    return redirect("/")
+            g.c.execute("BEGIN IMMEDIATE")
+            if ip != gateway(g.c):
+                q("delete from weather")
+            q("replace into gateway values(1,?)", (ip,))
+            g.c.commit()
+            weather_changed.set()
+            flash("Gateway saved. Reload in a few seconds to check readings.")
+        elif action == "logout":
             session.clear()
         elif (
             action == "invite"
@@ -352,8 +415,6 @@ def receive():
 
 
 if __name__ == "__main__":
-    import logging
-
     from waitress import serve
 
     host = os.getenv("HOUSE_BIND", "127.0.0.1")
@@ -373,6 +434,7 @@ if __name__ == "__main__":
             refresh.wait(900)
 
     threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=weather_worker, daemon=True).start()
     if os.getenv("STATION_KEY"):
         threading.Thread(
             target=serve,
@@ -384,6 +446,7 @@ if __name__ == "__main__":
         from board import display
 
         def paint():
+            first_poll.wait(8)
             while True:
                 try:
                     with closing(db()) as c:

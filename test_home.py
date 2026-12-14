@@ -26,8 +26,25 @@ class Home(unittest.TestCase):
 
         self.assertEqual(a.get("/board.png").status_code, 403)
         post(a, "login", name="A", password=pw)
+        from unittest.mock import patch
+        from test_ecowitt import SAMPLE
+        import app as home
+
+        post(a, "gateway", ip="192.168.1.10")
+        with patch.object(
+            home.ecowitt, "read", return_value=home.ecowitt.parse(SAMPLE)
+        ):
+            home.poll_weather()
+        with patch.object(home.ecowitt, "read", side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                home.poll_weather()
+        with closing(db()) as c:
+            self.assertEqual(home.snapshot(c)[2]["tempf"], 45.9)
+            c.execute("update weather set stamp=0")
+            self.assertFalse(home.snapshot(c)[2])
         post(a, "invite", name="B", password=pw)
         post(b, "login", name="B", password=pw)
+        self.assertEqual(post(b, "gateway", ip="").status_code, 403)
         post(b, "invite", name="C", password=pw)
         post(
             a,

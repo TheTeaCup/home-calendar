@@ -146,6 +146,19 @@
           </section>
           {% if g.u.admin %}
             <section>
+              <h2>Ecowitt gateway</h2>
+              <p>{{ 'Recent readings available' if has_weather else 'No recent readings' }}</p>
+              <form method="post" action="/gateway">
+                {{ fields() }}
+                <label>
+                  Local IPv4 address
+                  <input name="ip" value="{{ gateway_ip }}" maxlength="15" />
+                </label>
+                <button>Save gateway</button>
+              </form>
+              <p>Leave blank to turn off polling. Readings update every minute. The display refreshes every 15 minutes.</p>
+            </section>
+            <section>
               <h2>Housemates</h2>
               {% for u in users %}
                 <article>
