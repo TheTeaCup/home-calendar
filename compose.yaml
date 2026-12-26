@@ -1,0 +1,18 @@
+name: home-calendar
+services:
+  calendar:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "192.168.0.3:18743:18743"
+    environment:
+      HOUSE_HTTP_HOST: 192.168.0.3
+      HOUSE_PORT: "18743"
+      HOUSE_NET: 192.168.0.0/24
+      HOUSE_TZ: America/New_York
+      PANEL: ESP32
+      DISPLAY_TOKEN: ${DISPLAY_TOKEN:?Run bash setup.sh first}
+    volumes:
+      - calendar-data:/data
+volumes:
+  calendar-data:

@@ -248,7 +248,14 @@ def snapshot(c, include_past=False):
 started = time.monotonic()
 intervals = (5, 10, 15, 30, 60)
 panel_enabled = os.getenv("PANEL") in ("V1", "V2")
-panel_state = "Starting" if panel_enabled else "Preview only"
+remote_panel = os.getenv("PANEL") == "ESP32"
+device_token = os.getenv("DISPLAY_TOKEN", "")
+if remote_panel and (len(device_token) != 64 or
+                     any(c not in "0123456789abcdefABCDEF" for c in device_token)):
+    raise RuntimeError("Set DISPLAY_TOKEN to a random 64-character hex string")
+panel_state = "Waiting for ESP32" if remote_panel else ("Starting" if panel_enabled else "Preview only")
+frame_lock = threading.Lock()
+last_frame = None
 last_success = None
 wake = threading.Event()
 manual = threading.Event()
@@ -321,10 +328,16 @@ def status():
 @app.before_request
 def before():
     host = os.getenv("HOUSE_HTTP_HOST")
-    if host and request.headers.get("Host") not in (host, f"{host}:80"):
+    if host and request.headers.get("Host") not in (host, f"{host}:{os.getenv('HOUSE_PORT', '80')}"):
         abort(400)
     if network and ipaddress.ip_address(request.remote_addr) not in network:
         abort(403)
+    if request.endpoint == "device_frame":
+        if not remote_panel or not hmac.compare_digest(
+            request.headers.get("Authorization", "").encode(), b"Bearer " + device_token.encode()
+        ):
+            abort(403)
+        return
     g.c = db()
     g.u = g.c.execute(
         "select * from users where id=?", (session.get("uid"),)
@@ -359,6 +372,26 @@ def render_board(c):
         recent[0] if recent else None,
         flights.status if flights.settings(c)[0] else "Tracking off",
     )
+
+
+@app.get("/api/display.bin")
+def device_frame():
+    global last_frame, last_success, panel_state
+    if request.method == "HEAD":
+        return Response(status=405)
+    with frame_lock, closing(db()) as c:
+        # The ESP32 polls five minutes after drawing. Allow for clock drift.
+        if remaining(last_frame, minutes(c), manual.is_set()) > 1:
+            return Response(status=204)
+        image = render_board(c)
+        if image.mode != "1" or image.size != (800, 480):
+            abort(500)
+        payload = image.tobytes()
+        last_frame = time.monotonic()
+        last_success = now().strftime("%a %I:%M:%S %p")
+        panel_state = "ESP32 frame requested"
+        manual.clear()
+        return Response(payload, mimetype="application/octet-stream")
 
 
 @app.get("/board.png")
@@ -428,7 +461,8 @@ def index():
         state=health(g.c),
         intervals=intervals,
         minutes=minutes(g.c),
-        panel_enabled=panel_enabled,
+        panel_enabled=panel_enabled or remote_panel,
+        remote_panel=remote_panel,
         radar=flights.settings(g.c) if g.u["admin"] else None,
         routes_enabled=flights.routes_enabled(g.c),
         flight_log=flights.history(g.c, t),
@@ -464,6 +498,9 @@ def change(action):
                     abort(400)
                 q("replace into screen values(1,?)", (value,))
                 flash(f"Screen refresh set to every {value} minutes.")
+            elif remote_panel:
+                manual.set()
+                flash("Queued for the next ESP32 poll after the three-minute minimum.")
             elif panel_enabled:
                 manual.set()
                 flash(

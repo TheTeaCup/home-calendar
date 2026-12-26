@@ -142,7 +142,7 @@
           <section>
             <small>LIVE PREVIEW · {{ zone }}</small>
             <img id="preview" src="/board.png" alt="Calendar, weather and latest flyover" />
-            <p>Last successful screen update · <strong data-value="last">{{ state.last }}</strong></p>
+            <p>{{ 'Last ESP32 frame request' if remote_panel else 'Last successful screen update' }} · <strong data-value="last">{{ state.last }}</strong></p>
             {% if g.u.admin %}
               <form id="display" method="post" action="/interval">
                 {{ fields() }}

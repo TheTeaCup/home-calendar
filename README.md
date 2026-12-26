@@ -1,6 +1,40 @@
 # Home Calendar
 
-A Raspberry Pi 4 household calendar for a Waveshare 7.5-inch E-Ink display. The local dashboard manages accounts, shared events, calendar subscriptions, Ecowitt weather and readsb flyovers.
+Home Calendar shows household events, calendar subscriptions, Ecowitt weather and readsb flyovers on a 7.5-inch E-Ink display. The tested Wi-Fi build uses a Linux server to render the calendar and an ESP32 to drive the display. The [standalone Raspberry Pi installation](#install-on-the-calendar-pi-from-github) remains available.
+
+1. Install the Docker backend below.
+2. [Flash the ESP32, wire the original nine-pin cable and test the screen](firmware/README.md).
+3. [Pair Wi-Fi and verify the first calendar refresh](firmware/README.md#pair-wi-fi-and-verify).
+
+## Docker backend for the ESP32
+
+For a fresh installation, use a Linux server with Git, Docker Engine, Docker Compose v2, iproute2 and curl. Reserve 192.168.0.3 on the 192.168.0.0/24 LAN. The server and display must be reachable from the same trusted network. HTTP carries credentials and calendar data in clear text. Keep port 18743 private. This deployment leaves port 8080 alone.
+
+~~~bash
+git clone https://github.com/TheTeaCup/home-calendar.git
+cd home-calendar
+sudo bash setup.sh
+~~~
+
+Create the first administrator at the prompt with a password of at least 12 characters. Open http://192.168.0.3:18743/ and sign in. Configure feeds and receiver addresses under Dashboard. The installer starts a fresh database without importing any Pi accounts. Compose restarts the service after reboot.
+
+If using another server, change the IP in `setup.sh`, `compose.yaml` and the URL in `firmware/src/main.cpp` before building. Match `HOUSE_NET` to the client subnet. If changing ports, update the Compose mapping, `HOUSE_PORT`, Dockerfile bind address, installer checks and firmware URL together.
+
+For USB pairing, read the token locally with `sudo cut -d= -f2 .env` and enter it in the Windows device setup prompt. The display polls after five minutes and retries after 30 seconds if no frame is due. Changes to the interval and manual refresh requests take effect at a future poll. A frame request does not confirm a physical refresh.
+
+### Updates and backups
+
+Protect the server's `.env` and the `home-calendar_calendar-data` volume containing SQLite and the session secret. Stop the service before making a file-based backup. Avoid `docker compose down -v` because it removes the data volume.
+
+For a Git checkout, use `git pull --ff-only` before rebuilding. For an existing tarball installation, extract the updated backend bundle into the same directory, preserving `.env` and `.admin-created`. Rebuilding the server does not reflash the ESP32.
+
+~~~bash
+sudo docker compose up -d --build
+sudo docker compose ps
+sudo docker compose logs --tail 50 calendar
+~~~
+
+For the optional console transfer used in the original installation, run `py -3 deploy/serve_bundle.py` on the Windows PC at 192.168.0.57. For 20 minutes it serves only the backend archive to 192.168.0.3. In the Linux install directory run `curl -fO http://192.168.0.57:18744/calendar.tar.gz`, compare `sha256sum calendar.tar.gz` with the Windows output, then run `tar -xzf calendar.tar.gz`. Use `sudo bash setup.sh` on first install.
 
 ## Add a household event
 
@@ -66,7 +100,7 @@ Under Receivers, check Show airport routes and save. The Pi sends eligible airli
 
 Matches show published origin and destination codes in Flyovers and alongside the latest callsign on E-Ink. Codes use IATA where available, otherwise ICAO. Schedules, reused callsigns and diversions can cause mismatches. Without a match the panel retains its aircraft type field. Lookup results are kept in memory only. The dashboard preview updates every minute and the physical screen follows its normal refresh interval.
 
-## Service management
+## Raspberry Pi service management
 
 ~~~bash
 systemctl status home-calendar --no-pager

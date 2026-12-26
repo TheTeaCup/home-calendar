@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!*.py
+!templates/
+!templates/home.html
+!static/
+!static/dashboard.js
+!static/style.css
+!deploy/
+!deploy/gunicorn.conf.py
