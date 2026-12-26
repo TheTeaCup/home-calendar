@@ -77,6 +77,16 @@ After `Setup saved`, the board restarts. The Windows helper watches for up to 90
 
 The firmware requests `http://192.168.0.3:18743/api/display.bin` with a bearer token. Use only on a trusted LAN because HTTP exposes the token and calendar to network observers. HTTP 200 carries 48,000 raw bytes (Pillow mode 1, top row first, MSB first, white bits set). The ESP32 waits five minutes after a full frame and retries after 30 seconds otherwise.
 
+## Partial refresh and screen care
+
+The first calendar frame after boot uses a full refresh. The next five frames use the GxEPD2 T7 differential waveform, followed by another full refresh to clear residual images. At the default interval this gives roughly one full refresh every 30 minutes. The server still sends the complete bitmap. The panel controller compares it with its previous frame, so no server upgrade is required.
+
+The ESP32 switches off panel drive between partial updates and retains the controller's image memory. It hibernates the controller after the fifth partial. The checkerboard test always uses a full refresh. The next calendar frame after a test or probe also starts a new cycle.
+
+Expect less flashing. There is no established lifespan gain. [Waveshare's 7.5-inch manual](https://www.waveshare.com/wiki/7.5inch_e-Paper_HAT_Manual) distinguishes older and newer V2 panels and recommends regular full refreshes. If text fades or old content remains visible, reduce `maxPartials` in [main.cpp](src/main.cpp) or set it to `0` for full refresh only, then rebuild and upload. Keep the normal refresh interval and avoid repeated manual tests.
+
+At 115200 baud, look for `_Update_Full` and `_Update_Part` followed by `_PowerOff`. Keep the serial monitor open through at least two scheduled frames because opening a serial connection may reset the ESP32.
+
 ## Troubleshooting
 
 | Symptom | Check |

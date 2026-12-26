@@ -15,17 +15,28 @@ String ssid, password, token;
 bool configured = false;
 uint32_t nextPoll = 0;
 
-void showFrame() {
-    pinMode(powerPin, OUTPUT);
-    digitalWrite(powerPin, HIGH);
-    delay(150);
-    SPI.begin(18, -1, 23, 5);
-    panel.selectSPI(SPI, SPISettings(1000000, MSBFIRST, SPI_MODE0));
-    panel.init(115200, true, 2, false);
-    delay(500);
+// Keep controller RAM between differential refreshes, with panel drive off.
+constexpr uint8_t maxPartials = 5; // Set to zero for full refresh only.
+uint8_t partialsLeft = 0;
+
+void showFrame(bool diagnostic = false) {
+    bool full = diagnostic || !partialsLeft;
+    if (full) {
+        pinMode(powerPin, OUTPUT);
+        digitalWrite(powerPin, HIGH);
+        delay(150);
+        SPI.begin(18, -1, 23, 5);
+        panel.selectSPI(SPI, SPISettings(1000000, MSBFIRST, SPI_MODE0));
+        panel.init(115200, true, 2, false);
+        delay(500);
+    }
+    Serial.println(full ? "Calendar refresh: full" : "Calendar refresh: partial");
     Serial.printf("BUSY before frame: %d\n", digitalRead(4));
-    panel.drawImage(frame, 0, 0, 800, 480);
-    panel.hibernate();
+    panel.writeImage(frame, 0, 0, 800, 480);
+    panel.refresh(!full);
+    partialsLeft = diagnostic ? 0 : (full ? maxPartials : partialsLeft - 1);
+    if (partialsLeft) panel.powerOff();
+    else panel.hibernate();
     Serial.println("Display cycle finished. Check screen and BUSY diagnostics.");
 }
 
@@ -51,6 +62,7 @@ void configure() {
         return;
     }
     if (line == "probe") {
+        partialsLeft = 0;
         sampleBusy("Initial");
         pinMode(powerPin, OUTPUT);
         digitalWrite(powerPin, HIGH);
@@ -77,7 +89,7 @@ void configure() {
     if (line == "test") {
         for (size_t i = 0; i < frameSize; ++i)
             frame[i] = ((i / 6000 + (i % 100) / 10) % 2) ? 0xff : 0;
-        showFrame();
+        showFrame(true);
         return;
     }
     if (!line.startsWith("set ")) return;

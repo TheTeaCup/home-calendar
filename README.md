@@ -6,6 +6,8 @@ Home Calendar shows household events, calendar subscriptions, Ecowitt weather an
 2. [Flash the ESP32, wire the original nine-pin cable and test the screen](firmware/README.md).
 3. [Pair Wi-Fi and verify the first calendar refresh](firmware/README.md#pair-wi-fi-and-verify).
 
+The ESP32 alternates one full refresh with five differential updates to reduce flashing. See [partial refresh and screen care](firmware/README.md#partial-refresh-and-screen-care) to adjust this or use full refresh only.
+
 ## Docker backend for the ESP32
 
 For a fresh installation, use a Linux server with Git, Docker Engine, Docker Compose v2, iproute2 and curl. Reserve 192.168.0.3 on the 192.168.0.0/24 LAN. The server and display must be reachable from the same trusted network. HTTP carries credentials and calendar data in clear text. Keep port 18743 private. This deployment leaves port 8080 alone.
